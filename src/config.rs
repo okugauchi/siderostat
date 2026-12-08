@@ -269,6 +269,11 @@ pub struct Ds4DsparkConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ds4StandaloneConfig {
+    /// Optional checkout overrides; omitted values inherit ds4.binary/working_directory.
+    #[serde(default)]
+    pub binary: Option<PathBuf>,
+    #[serde(default)]
+    pub working_directory: Option<PathBuf>,
     pub profile_id: String,
     pub model: PathBuf,
     pub model_manifest: PathBuf,
@@ -296,6 +301,7 @@ pub struct Ds4StandaloneConfig {
 pub enum Quantization {
     Q2,
     Q2Q4,
+    Q4,
     Mxfp4,
 }
 
@@ -370,6 +376,7 @@ impl Quantization {
         match self {
             Quantization::Q2 => "q2",
             Quantization::Q2Q4 => "q2-q4",
+            Quantization::Q4 => "q4",
             Quantization::Mxfp4 => "mxfp4",
         }
     }
@@ -477,6 +484,12 @@ impl ModeAwareConfig {
             expand_config_path(&self.cluster.security.admin_token_file)?;
         self.ds4.binary = expand_config_path(&self.ds4.binary)?;
         self.ds4.working_directory = expand_config_path(&self.ds4.working_directory)?;
+        if let Some(path) = &mut self.ds4.standalone.binary {
+            *path = expand_config_path(path)?;
+        }
+        if let Some(path) = &mut self.ds4.standalone.working_directory {
+            *path = expand_config_path(path)?;
+        }
         if let Some(path) = &mut self.ds4.dspark.support_model {
             *path = expand_config_path(path)?;
         }
@@ -546,6 +559,10 @@ impl ModeAwareConfig {
 /// - 既定 fallback は検証済 Standalone。TP で TCP へ silent fallback しない。
 fn validate_distributed_topology(config: &ModeAwareConfig) -> anyhow::Result<()> {
     let distributed = &config.ds4.distributed;
+    anyhow::ensure!(
+        distributed.quantization != Quantization::Q4,
+        "q4 is supported only for standalone; distributed Q4 has not been qualified"
+    );
     match distributed.topology {
         DistributedTopology::LayerParallel => {
             let coordinator = distributed.coordinator_layers.as_deref();
@@ -738,6 +755,12 @@ fn validate_durations(config: &ModeAwareConfig) -> anyhow::Result<()> {
 fn validate_paths(config: &ModeAwareConfig) -> anyhow::Result<()> {
     validate_regular_file("ds4.binary", &config.ds4.binary, true)?;
     validate_directory("ds4.working_directory", &config.ds4.working_directory)?;
+    if let Some(path) = &config.ds4.standalone.binary {
+        validate_regular_file("ds4.standalone.binary", path, true)?;
+    }
+    if let Some(path) = &config.ds4.standalone.working_directory {
+        validate_directory("ds4.standalone.working_directory", path)?;
+    }
     if let Some(path) = &config.ds4.dspark.support_model {
         validate_regular_file("ds4.dspark.support_model", path, false)?;
     }
@@ -1346,6 +1369,72 @@ auto_restart = true
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn q4_standalone_parses_validates_and_preserves_distributed_profile() {
+        let contents =
+            mode_aware_config().replacen("quantization = \"q2-q4\"", "quantization = \"q4\"", 1);
+        let parsed = ModeAwareConfig::parse(&contents).unwrap();
+        assert_eq!(parsed.ds4.standalone.quantization.name(), "q4");
+        assert_eq!(parsed.ds4.distributed.quantization.name(), "mxfp4");
+        let files = ConfigTestFiles::new();
+        let mut config = files.config();
+        config.ds4.standalone.quantization = parsed.ds4.standalone.quantization;
+        config.validate().unwrap();
+    }
+
+    #[test]
+    fn q4_is_rejected_for_distributed_topologies() {
+        let contents =
+            mode_aware_config().replacen("quantization = \"q2-q4\"", "quantization = \"q4\"", 1);
+        let q4 = ModeAwareConfig::parse(&contents)
+            .unwrap()
+            .ds4
+            .standalone
+            .quantization;
+        for topology in [
+            DistributedTopology::LayerParallel,
+            DistributedTopology::TensorParallel,
+        ] {
+            let files = ConfigTestFiles::new();
+            let mut config = files.config();
+            config.ds4.distributed.quantization = q4;
+            config.ds4.distributed.topology = topology;
+            assert!(
+                config
+                    .validate()
+                    .unwrap_err()
+                    .to_string()
+                    .contains("q4 is supported only for standalone")
+            );
+        }
+    }
+
+    #[test]
+    fn standalone_checkout_overrides_validate_the_selected_paths() {
+        let files = ConfigTestFiles::new();
+        let mut config = files.config();
+        config.ds4.standalone.binary = Some(files.file("qwen4-server", b"binary", 0o700));
+        config.ds4.standalone.working_directory = Some(files.root.clone());
+        config.validate().unwrap();
+        config.ds4.standalone.binary = Some(files.file("not-executable", b"binary", 0o600));
+        assert!(
+            config
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("ds4.standalone.binary")
+        );
+        config.ds4.standalone.binary = None;
+        config.ds4.standalone.working_directory = Some(files.root.join("missing"));
+        assert!(
+            config
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("ds4.standalone.working_directory")
+        );
     }
 
     #[test]

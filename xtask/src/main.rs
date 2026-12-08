@@ -35,6 +35,8 @@ enum Command {
     Install(InstallArgs),
     /// Compute and cache SHA-256 values for the GGUF model files.
     FingerprintModels(FingerprintModelsArgs),
+    /// Generate a standalone manifest into a new file without changing the service or TP deployment.
+    StandaloneManifest(manifest::StandaloneManifestArgs),
     /// Verify the installed LaunchAgent and admin API.
     Verify,
     /// Stop the LaunchAgent and disable its plist.
@@ -54,6 +56,7 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Install(args) => install::install(&args),
         Command::FingerprintModels(args) => install::fingerprint_models(&args),
+        Command::StandaloneManifest(args) => manifest::standalone_manifest(&args),
         Command::Verify => verify(),
         Command::Uninstall => uninstall(),
         Command::AppDev(args) => bundle::app_dev(&args),

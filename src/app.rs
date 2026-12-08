@@ -645,9 +645,10 @@ pub async fn serve_with_options(
             "dry-run: skipping startup cleanup, restart reconcile, and state persistence"
         );
     } else {
+        let standalone_executable = build_standalone_command(&config.ds4)?.executable;
         match crate::startup_cleanup::cleanup_startup_processes(
             std::process::id(),
-            &config.ds4.binary,
+            &standalone_executable,
             &platform_process_controller(),
             config.cluster.timeouts.stop,
             crate::startup_cleanup::StartupCleanupOptions {

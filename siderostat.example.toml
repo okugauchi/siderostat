@@ -97,6 +97,10 @@ confidence = 0.7
 strict = false
 
 [ds4.standalone]
+# Optional per-mode checkout overrides (otherwise inherit ds4.binary/working_directory):
+# binary = "/absolute/path/to/qwen4-checkout/ds4-server"
+# working_directory = "/absolute/path/to/qwen4-checkout"
+# Qwen4 routed Q4 uses quantization = "q4", residency = "resident", and its own manifest.
 profile_id = "flash-0731-q2-q4-resident-dspark"
 model = "$HOME/Library/Application Support/siderostat/models/PLACEHOLDER-standalone.gguf"
 model_manifest = "$HOME/Library/Application Support/siderostat/manifests/standalone-flash-0731-q2-q4-resident-dspark.json"

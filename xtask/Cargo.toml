@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 description = "siderostat install/verify automation via cargo xtask"
 
@@ -13,3 +13,4 @@ serde = { version = "1.0.229", features = ["derive"] }
 sha2 = "0.11.0"
 siderostat = { path = ".." }
 toml = "1.1.4"
+tokio = { version = "1.53.1", features = ["rt-multi-thread"] }
