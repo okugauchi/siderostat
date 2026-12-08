@@ -24,6 +24,11 @@ The operating state describes how the Macs are working together:
 Model details are separate from the operating state. `MXFP4` describes model quantization; `DSpark`
 describes speculative-execution support. Neither is a topology or operating-state name.
 
+The two circles in the menu bar icon follow the reported operating mode: Solo Standalone is
+green above/red below, Paired Standalone is green above/yellow below, and Distributed is green
+above/green below for both LP and TP, with a connecting line. When the runtime is offline, both
+circles are red even if the monitor retains a previous mode.
+
 ## Normal actions
 
 The menu uses the following actions:

@@ -33,6 +33,7 @@ const MENU_MODE_FORCED: &str = "mode-forced";
 
 /// Icon drawing colors.
 const GREEN: [u8; 4] = [0x2e, 0xcc, 0x71, 0xff]; // operating state
+const YELLOW: [u8; 4] = [0xf1, 0xc4, 0x0f, 0xff]; // paired standalone
 const RED: [u8; 4] = [0xe7, 0x4c, 0x3c, 0xff]; // non-operating state
 const LINE: [u8; 4] = [0x3f, 0x3f, 0x3f, 0xff]; // connector line
 
@@ -842,22 +843,20 @@ fn icon_for(mode: Option<&str>, offline: bool) -> Result<Icon> {
 
 /// Render the icon pixels.
 ///
-/// Two status circles are always drawn: green when the corresponding node is
-/// operating, red otherwise. The `distributed-layer-parallel` mode additionally draws a
-/// connector line between the two circles.
+/// Solo is green/red, paired standalone is green/yellow, and distributed LP/TP
+/// is green/green with a connector. Offline overrides any cached mode with red/red.
 fn icon_rgba(mode: Option<&str>, offline: bool) -> Vec<u8> {
-    let (top, bottom, connected) = if offline {
-        (false, false, false)
+    let (top_color, bottom_color, connected) = if offline {
+        (RED, RED, false)
     } else {
         match mode {
-            Some("solo-standalone") => (true, false, false),
-            Some("paired-standalone") => (true, true, false),
-            Some("distributed-layer-parallel") | Some("distributed-mxfp4") => (true, true, true),
-            _ => (true, false, false),
+            Some("paired-standalone") => (GREEN, YELLOW, false),
+            Some("distributed-layer-parallel")
+            | Some("distributed-tensor-parallel")
+            | Some("distributed-mxfp4") => (GREEN, GREEN, true),
+            _ => (GREEN, RED, false),
         }
     };
-    let top_color = if top { GREEN } else { RED };
-    let bottom_color = if bottom { GREEN } else { RED };
 
     let cx = 9.0;
     let top_cy = 4.5;
@@ -953,30 +952,43 @@ mod tests {
     }
 
     #[test]
-    fn paired_renders_two_green_circles_without_connector() {
+    fn paired_renders_green_top_and_yellow_bottom_without_connector() {
         let rgba = icon_rgba(Some("paired-standalone"), false);
         let (left, right, gap) = key_pixels(&rgba);
         assert_eq!(left, GREEN);
-        assert_eq!(right, GREEN);
+        assert_eq!(right, [0xf1, 0xc4, 0x0f, 0xff]);
         assert_eq!(gap[3], 0, "paired must not draw a connector");
     }
 
     #[test]
     fn dist_renders_two_circles_connected_by_a_line() {
-        let rgba = icon_rgba(Some("distributed-layer-parallel"), false);
-        let (left, right, gap) = key_pixels(&rgba);
-        assert_eq!(left, GREEN);
-        assert_eq!(right, GREEN);
-        assert_eq!(gap, LINE, "dist must draw a connector between the circles");
+        for mode in [
+            "distributed-layer-parallel",
+            "distributed-tensor-parallel",
+            "distributed-mxfp4",
+        ] {
+            let rgba = icon_rgba(Some(mode), false);
+            let (top, bottom, gap) = key_pixels(&rgba);
+            assert_eq!(top, GREEN, "{mode}: top");
+            assert_eq!(bottom, GREEN, "{mode}: bottom");
+            assert_eq!(gap, LINE, "{mode}: connector");
+        }
     }
 
     #[test]
     fn offline_renders_two_red_circles_without_connector() {
-        let rgba = icon_rgba(None, true);
-        let (left, right, gap) = key_pixels(&rgba);
-        assert_eq!(left, RED);
-        assert_eq!(right, RED);
-        assert_eq!(gap[3], 0, "offline must not draw a connector");
+        for mode in [
+            None,
+            Some("paired-standalone"),
+            Some("distributed-layer-parallel"),
+            Some("distributed-tensor-parallel"),
+        ] {
+            let rgba = icon_rgba(mode, true);
+            let (top, bottom, gap) = key_pixels(&rgba);
+            assert_eq!(top, RED);
+            assert_eq!(bottom, RED);
+            assert_eq!(gap[3], 0, "offline must not draw a connector");
+        }
     }
 
     #[test]

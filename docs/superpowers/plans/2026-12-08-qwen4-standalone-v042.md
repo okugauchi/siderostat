@@ -38,13 +38,21 @@
 - [x] 必要最小限の実装、version 0.4.2、英日運用説明を追加。
 - [x] fmt / clippy / workspace tests と独立レビューを完了し commit。
 
-### Task 2: Artifact と Mac Studio への適用
+### Task 2: Artifact とコピー・引き継ぎ
 
 **Interfaces:** Task 1 の manifest CLI、Q4 config、0.4.2 App。
 
 - [ ] version/build number と署名条件を固定し App/package を構築・検証。
-- [ ] Mac Studio に新 config/manifest/App を準備し、既存 config と distributed 情報の保持を確認。
-- [ ] 処理中要求ゼロを確認し管理サービスを停止、バックアップ後に更新。
-- [ ] Qwen4 の Solo/Paired-Standalone と短い生成を確認。
-- [ ] Automatic に戻し既存 DeepSeek TP の両ノード readiness を確認。
-- [ ] 実機結果と rollback path を記録し完了報告。
+- [ ] Mac Studio に新 config/manifest と成果物をコピーし、稼働設定と distributed 情報を維持。
+- [ ] インストールはユーザーが実施する。管理サービス停止、App 置換、稼働設定反映は行わない。
+- [ ] コピー先と署名・checksum、設定候補と backup の場所を案内。
+- [ ] インストール後の Qwen4 Solo/Paired と既存 TP 復帰の確認手順を引き継ぐ。
+
+### Task 3: Monitor アイコンの追加修正（Task 2 の再構築前に実行）
+
+**Files:** monitor/src/tray.rs, docs/operations.md, docs/operations.ja.md, docs/releases/v0.4.2.md.
+
+- [x] TP と Paired の描画不一致を実際の RGBA 出力テストで再現。
+- [x] Distributed LP/TP/旧 alias は緑/緑＋接続線、Paired は緑/黄に修正。
+- [x] Solo の緑/赤と offline の赤/赤を回帰確認。
+- [x] 全体 gate と独立レビューを完了し、Task 2 の build 42 作成へ引き継ぐ。
