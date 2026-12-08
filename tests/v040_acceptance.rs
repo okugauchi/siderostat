@@ -122,16 +122,18 @@ fn public_artifacts_contain_no_secrets_or_models() {
     );
 }
 
-/// 受入 case 3 + version 同期: 3 package が 0.4.1 に同期されている。
+/// 受入 case 3 + version 同期: 3 package が runtime と同じ version を持つ。
 #[test]
-fn workspace_packages_are_version_0_4_1() {
+fn workspace_packages_match_runtime_version() {
     let root = repo_root();
     for manifest in ["Cargo.toml", "monitor/Cargo.toml", "xtask/Cargo.toml"] {
         let contents = std::fs::read_to_string(root.join(manifest))
             .unwrap_or_else(|e| panic!("read {manifest}: {e}"));
-        assert!(
-            contents.contains("version = \"0.4.1\""),
-            "{manifest} must be version 0.4.1"
+        let manifest_value: toml::Value = toml::from_str(&contents).unwrap();
+        assert_eq!(
+            manifest_value["package"]["version"].as_str(),
+            Some(env!("CARGO_PKG_VERSION")),
+            "{manifest} must match runtime version"
         );
     }
 }

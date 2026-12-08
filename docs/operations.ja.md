@@ -70,6 +70,41 @@ Thunderbolt 接続後、siDeroStat は接続、認証、モデル互換性、サ
 ポリシー変更の進行中は、メニューに保留中のジョブと busy 理由を表示します。長時間ジョブの前に
 `ForcedStandalone` を選ぶと、peer の状態変化からこの Mac を隔離できます。
 
+## Qwen4 の単独動作
+
+0.4.2 では `ds4.standalone.quantization = "q4"` を指定できます。Solo Standalone と
+Paired Standalone は共通の Standalone 設定を使います。分散推論での Q4 は未対応です。
+既存の設定と設定例の既定値は変わりません。
+
+Qwen4-35B-A3B-Q4_K-Routed-BF16 では、Qwen4 対応 DS4 の実行ファイルとディレクトリを
+`ds4.standalone.binary` / `ds4.standalone.working_directory` に指定します。省略時は従来の
+`ds4.binary` / `ds4.working_directory` を継承します。Standalone の model は GGUF の実体を
+指定し、profile ID、checkpoint、KV ディレクトリを別名にします。`residency = "resident"` とし、
+SSD expert-cache 設定を外します。BF16 n-gram は DS4 の既定動作でディスクから読みます。
+resident は主に Expert 重みの保持方式を表します。`ds4.dspark.enabled = false` を指定し、
+この構成では MTP / DSpark を有効にしません。
+
+既存の DeepSeek TP を保つ場合、検証済み `role_artifact` / `capability_manifest` を含む
+`ds4.distributed` の全設定を維持し、`ds4.binary` / `ds4.working_directory` も既存の DeepSeek
+checkout を指定したままにします。TP は承認済みの役割別実行ファイルと元の作業ディレクトリ
+（Metal カーネルを含む）を使用します。Standalone 専用指定は分散側の実行ファイルと
+作業ディレクトリを変更しません。
+
+現在の設定を候補ファイルへ複製し、最初は既存の manifest パスを残します。次のコマンドで
+Standalone の検証情報だけを新規作成します。
+
+```sh
+cargo xtask standalone-manifest --config /path/to/candidate.toml --output /path/to/new-standalone.json
+```
+
+候補設定を検証し、Standalone 実行ファイルとモデル（DSpark 有効時は support も）の完全な
+SHA-256 を計算し、実際の起動引数 builder から manifest を作ります。既存出力は上書きせず、
+完成した新規ファイルを公開します。候補・稼働設定、分散 manifest、サービス、digest cache は
+変更しません。成功後に候補の `ds4.standalone.model_manifest` を新しい出力に変更してください。
+稼働設定はバックアップしてから反映します。準備失敗時は既存サービスに影響しません。
+反映後は Standalone の生成と TP 復帰を検証します。戻す場合は旧 manifest を参照する元の設定を
+復元し、管理サービスを再起動します。
+
 ## DS4 マネージャー
 
 DS4 の source・model・activation を管理する画面は v0.4.0 に含まれません。

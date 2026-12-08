@@ -14,6 +14,35 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 const OTHER_DIGEST: &str = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
 const COMMIT: &str = "9ab705347c1775e7599ede7eb81a6255ec7dccb5";
 
+#[test]
+fn standalone_checkout_overrides_do_not_change_tp_executable_or_kernel_directory() {
+    use siderostat::cluster::{RuntimeDeployment, build_standalone_command};
+    use siderostat::config::ModeAwareConfig;
+    use siderostat::target::LocalRole;
+    let contents = include_str!("../siderostat.example.toml").replace(
+        "[ds4.standalone]",
+        "[ds4.standalone]\nbinary = '/qwen4/ds4-server'\nworking_directory = '/qwen4'",
+    );
+    let mut config = ModeAwareConfig::parse(&contents).unwrap();
+    config.ds4.binary = "/old-tp/ds4-server".into();
+    config.ds4.working_directory = "/old-tp".into();
+    config.ds4.dspark = Default::default();
+    config.ds4.distributed.extra_args.clear();
+    let standalone = build_standalone_command(&config.ds4).unwrap();
+    assert_eq!(standalone.executable.to_str(), Some("/qwen4/ds4-server"));
+    assert_eq!(standalone.working_directory.to_str(), Some("/qwen4"));
+    let deployment = RuntimeDeployment::TensorParallel(manifest());
+    let tp = deployment
+        .tp_command(
+            &config,
+            LocalRole::Coordinator,
+            "10.99.0.1".parse().unwrap(),
+        )
+        .unwrap();
+    assert_eq!(tp.executable.to_str(), Some("/host-a/usr/bin/ds4-server"));
+    assert_eq!(tp.working_directory.to_str(), Some("/old-tp"));
+}
+
 fn worker(path: &str) -> RoleArtifact {
     RoleArtifact {
         role: RoleKind::Worker,

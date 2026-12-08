@@ -15,39 +15,159 @@ use std::path::Path;
 
 pub const DIGEST_CACHE_FILE_NAME: &str = "digest-cache.json";
 
-/// Compute the digest inputs from the (already expanded) config and write both
-/// manifests to the paths referenced by the config.
-pub fn generate(
+#[cfg(test)]
+mod standalone_only_tests {
+    use super::*;
+    use std::fs;
+
+    struct Fixture {
+        root: std::path::PathBuf,
+        config: ModeAwareConfig,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let root =
+                std::env::temp_dir().join(format!("siderostat-manifest-{}", uuid_for_test()));
+            fs::create_dir_all(&root).unwrap();
+            let root = fs::canonicalize(root).unwrap();
+            let mut config =
+                ModeAwareConfig::parse(include_str!("../../siderostat.example.toml")).unwrap();
+            config.ds4.binary = root.join("ds4-server");
+            config.ds4.working_directory = root.clone();
+            config.ds4.standalone.binary = Some(root.join("qwen4-server"));
+            config.ds4.standalone.working_directory = Some(root.clone());
+            config.ds4.standalone.model = root.join("model.gguf");
+            config.ds4.standalone.model_manifest = root.join("active-standalone.json");
+            config.ds4.distributed.model_manifest = root.join("distributed.json");
+            config.ds4.dspark = Default::default();
+            config.ds4.standalone.quantization = siderostat::config::Quantization::Q4;
+            config.ds4.standalone.residency = siderostat::config::Residency::Resident;
+            fs::write(&config.ds4.binary, b"binary").unwrap();
+            fs::write(
+                config.ds4.standalone.binary.as_ref().unwrap(),
+                b"standalone binary",
+            )
+            .unwrap();
+            fs::write(&config.ds4.standalone.model, b"model").unwrap();
+            fs::write(&config.ds4.standalone.model_manifest, b"active-standalone").unwrap();
+            fs::write(
+                &config.ds4.distributed.model_manifest,
+                b"active-distributed",
+            )
+            .unwrap();
+            Self { root, config }
+        }
+    }
+
+    fn uuid_for_test() -> String {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        format!(
+            "{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn standalone_only_writes_verified_identity_and_keeps_active_manifests() {
+        let fixture = Fixture::new();
+        let output = fixture.root.join("new-standalone.json");
+        write_standalone_only(&fixture.config, &output).unwrap();
+        let manifest: StandaloneManifest =
+            serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
+        assert_eq!(
+            manifest.ds4_binary_sha256,
+            util::sha256_hex(fixture.config.ds4.standalone.binary.as_ref().unwrap()).unwrap()
+        );
+        assert_eq!(
+            manifest.model_sha256,
+            util::sha256_hex(&fixture.config.ds4.standalone.model).unwrap()
+        );
+        let command = build_standalone_command(&fixture.config.ds4).unwrap();
+        assert_eq!(
+            manifest.argv_profile_sha256,
+            util::hex(&argv_sha256(command.executable.as_os_str(), &command.argv))
+        );
+        assert_eq!(
+            manifest.quantization,
+            fixture.config.ds4.standalone.quantization.name()
+        );
+        assert_eq!(manifest.quantization, "q4");
+        assert_eq!(
+            fs::read(&fixture.config.ds4.standalone.model_manifest).unwrap(),
+            b"active-standalone"
+        );
+        assert_eq!(
+            fs::read(&fixture.config.ds4.distributed.model_manifest).unwrap(),
+            b"active-distributed"
+        );
+    }
+
+    #[test]
+    fn standalone_only_rejects_inputs_changed_after_their_hash_completed() {
+        let fixture = Fixture::new();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let path = &fixture.config.ds4.binary;
+        let fingerprint = runtime
+            .block_on(siderostat::cluster::fingerprint_file(path))
+            .unwrap();
+        fs::write(path, b"replaced binary after fingerprint").unwrap();
+        assert!(
+            runtime
+                .block_on(ensure_fingerprints_fresh(&[(path.as_path(), &fingerprint)]))
+                .is_err()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn standalone_only_resolves_output_parent_before_generation() {
+        let fixture = Fixture::new();
+        let alias = fixture.root.join("alias");
+        std::os::unix::fs::symlink(&fixture.root, &alias).unwrap();
+        assert_eq!(
+            resolve_new_output(&alias.join("new.json")).unwrap(),
+            fixture.root.join("new.json")
+        );
+        assert!(resolve_new_output(&fixture.root.join("missing/new.json")).is_err());
+    }
+
+    #[test]
+    fn standalone_only_refuses_existing_outputs_and_failed_inputs_leave_no_output() {
+        let fixture = Fixture::new();
+        assert!(
+            write_standalone_only(
+                &fixture.config,
+                &fixture.config.ds4.distributed.model_manifest
+            )
+            .is_err()
+        );
+        assert_eq!(
+            fs::read(&fixture.config.ds4.distributed.model_manifest).unwrap(),
+            b"active-distributed"
+        );
+        fs::remove_file(&fixture.config.ds4.standalone.model).unwrap();
+        let output = fixture.root.join("new.json");
+        assert!(write_standalone_only(&fixture.config, &output).is_err());
+        assert!(!output.exists());
+    }
+}
+
+fn build_standalone_manifest(
     config: &ModeAwareConfig,
-    ds4_source_commit: Option<&str>,
-    approved: &[String],
-) -> Result<()> {
-    // Digest cache lives beside the distributed manifest so re-installs skip re-reading
-    // the (multi-GB) model files when their metadata is unchanged.
-    let cache_path = config
-        .ds4
-        .distributed
-        .model_manifest
-        .parent()
-        .context("distributed model_manifest has no parent directory")?
-        .join(DIGEST_CACHE_FILE_NAME);
-    let mut digest_cache = util::load_digest_cache(&cache_path);
-
-    let ds4_digest = util::sha256_cached(
-        &config.ds4.binary,
-        "ds4 binary",
-        "ds4-binary",
-        &mut digest_cache,
-    )?
-    .0;
-
-    // Standalone manifest.
-    let standalone_model_digest = model_digest(
-        &config.ds4.standalone.model,
-        "standalone model",
-        "standalone-model",
-        &mut digest_cache,
-    )?;
+    ds4_digest: String,
+    standalone_model_digest: String,
+    dspark_digest: String,
+    dspark_size: u64,
+) -> Result<StandaloneManifest> {
     let standalone_command = build_standalone_command(&config.ds4)
         .map_err(|error| anyhow::anyhow!("build standalone command: {error}"))?;
     let standalone_argv_profile = util::hex(&argv_sha256(
@@ -56,26 +176,6 @@ pub fn generate(
     ));
 
     let dspark_enabled = config.ds4.dspark.enabled;
-    let (dspark_digest, dspark_size) = if dspark_enabled {
-        let support = config
-            .ds4
-            .dspark
-            .support_model
-            .as_ref()
-            .context("DSpark enabled but no support model in config")?;
-        (
-            model_digest(
-                support,
-                "dspark support model",
-                "dspark-support",
-                &mut digest_cache,
-            )?,
-            util::file_size(support)?,
-        )
-    } else {
-        (String::new(), 0)
-    };
-
     let standalone = StandaloneManifest {
         schema_version: DEPLOYMENT_MANIFEST_SCHEMA_VERSION,
         profile: "standalone".into(),
@@ -109,6 +209,221 @@ pub fn generate(
     standalone
         .validate()
         .context("standalone manifest validation failed")?;
+    Ok(standalone)
+}
+
+#[derive(clap::Args)]
+pub struct StandaloneManifestArgs {
+    /// Candidate config; its current manifest paths must still exist for validation.
+    #[arg(long)]
+    pub config: std::path::PathBuf,
+    /// New manifest path. Existing files are never overwritten.
+    #[arg(long)]
+    pub output: std::path::PathBuf,
+}
+
+pub fn standalone_manifest(args: &StandaloneManifestArgs) -> Result<()> {
+    let mut config = ModeAwareConfig::parse(&std::fs::read_to_string(&args.config)?)?;
+    config.expand_paths()?;
+    config.validate()?;
+    write_standalone_only(&config, &args.output)
+}
+
+/// Prepare a new standalone identity without hashing or changing the distributed deployment.
+/// The operator points the candidate config to this output only after successful generation.
+fn write_standalone_only(config: &ModeAwareConfig, output: &Path) -> Result<()> {
+    let output = resolve_new_output(output)?;
+    let executable = build_standalone_command(&config.ds4)?.executable;
+    let runtime = tokio::runtime::Runtime::new()?;
+    let (binary, model, support) = runtime.block_on(async {
+        use siderostat::cluster::fingerprint_file;
+        util::tracing_log(
+            "hashing standalone binary and model; distributed deployment is untouched",
+        );
+        let binary = fingerprint_file(&executable).await?;
+        let model = fingerprint_file(&config.ds4.standalone.model).await?;
+        let support = if config.ds4.dspark.enabled {
+            Some(
+                fingerprint_file(
+                    config
+                        .ds4
+                        .dspark
+                        .support_model
+                        .as_deref()
+                        .context("DSpark enabled but no support model")?,
+                )
+                .await?,
+            )
+        } else {
+            None
+        };
+        anyhow::Ok((binary, model, support))
+    })?;
+    let (support_digest, support_size) = support
+        .as_ref()
+        .map(|f| (f.sha256.clone(), f.size))
+        .unwrap_or_default();
+    let manifest = build_standalone_manifest(
+        config,
+        binary.sha256.clone(),
+        model.sha256.clone(),
+        support_digest,
+        support_size,
+    )?;
+    let bytes = serde_json::to_vec_pretty(&manifest)?;
+    let mut inputs = vec![
+        (executable.as_path(), &binary),
+        (config.ds4.standalone.model.as_path(), &model),
+    ];
+    if let Some(fingerprint) = support.as_ref() {
+        inputs.push((
+            config
+                .ds4
+                .dspark
+                .support_model
+                .as_deref()
+                .context("missing support path")?,
+            fingerprint,
+        ));
+    }
+    runtime.block_on(ensure_fingerprints_fresh(&inputs))?;
+    publish_new_manifest(&output, &bytes)?;
+    util::tracing_log(&format!(
+        "wrote new standalone manifest -> {}",
+        output.display()
+    ));
+    Ok(())
+}
+
+fn resolve_new_output(output: &Path) -> Result<std::path::PathBuf> {
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let output = std::fs::canonicalize(parent)?
+        .join(output.file_name().context("output needs a file name")?);
+    match std::fs::symlink_metadata(&output) {
+        Ok(_) => anyhow::bail!("output already exists: {}", output.display()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(output),
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn ensure_fingerprints_fresh(
+    inputs: &[(&Path, &siderostat::cluster::FileFingerprint)],
+) -> Result<()> {
+    for (path, fingerprint) in inputs {
+        anyhow::ensure!(
+            !fingerprint.is_stale(path).await?,
+            "input changed after fingerprinting: {}",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+fn publish_new_manifest(output: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let temp = parent.join(format!(
+        ".standalone-manifest-{}-{nonce}.tmp",
+        std::process::id()
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)?;
+    let result = (|| -> Result<()> {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        // Linking publishes a complete file atomically and fails if output already exists.
+        std::fs::hard_link(&temp, output).context("publish new manifest without overwriting")?;
+        Ok(())
+    })();
+    drop(file);
+    let _ = std::fs::remove_file(&temp);
+    result
+}
+
+/// Compute the digest inputs from the (already expanded) config and write both
+/// manifests to the paths referenced by the config.
+pub fn generate(
+    config: &ModeAwareConfig,
+    ds4_source_commit: Option<&str>,
+    approved: &[String],
+) -> Result<()> {
+    // Digest cache lives beside the distributed manifest so re-installs skip re-reading
+    // the (multi-GB) model files when their metadata is unchanged.
+    let cache_path = config
+        .ds4
+        .distributed
+        .model_manifest
+        .parent()
+        .context("distributed model_manifest has no parent directory")?
+        .join(DIGEST_CACHE_FILE_NAME);
+    let mut digest_cache = util::load_digest_cache(&cache_path);
+
+    let ds4_digest = util::sha256_cached(
+        &config.ds4.binary,
+        "ds4 binary",
+        "ds4-binary",
+        &mut digest_cache,
+    )?
+    .0;
+    let standalone_executable = build_standalone_command(&config.ds4)?.executable;
+    let standalone_binary_digest = if standalone_executable == config.ds4.binary {
+        ds4_digest.clone()
+    } else {
+        util::sha256_cached(
+            &standalone_executable,
+            "standalone binary",
+            "standalone-binary",
+            &mut digest_cache,
+        )?
+        .0
+    };
+
+    // Standalone manifest.
+    let standalone_model_digest = model_digest(
+        &config.ds4.standalone.model,
+        "standalone model",
+        "standalone-model",
+        &mut digest_cache,
+    )?;
+    let dspark_enabled = config.ds4.dspark.enabled;
+    let (dspark_digest, dspark_size) = if dspark_enabled {
+        let support = config
+            .ds4
+            .dspark
+            .support_model
+            .as_ref()
+            .context("DSpark enabled but no support model in config")?;
+        (
+            model_digest(
+                support,
+                "dspark support model",
+                "dspark-support",
+                &mut digest_cache,
+            )?,
+            util::file_size(support)?,
+        )
+    } else {
+        (String::new(), 0)
+    };
+
+    let standalone = build_standalone_manifest(
+        config,
+        standalone_binary_digest,
+        standalone_model_digest,
+        dspark_digest,
+        dspark_size,
+    )?;
     let standalone_json = serde_json::to_string_pretty(&standalone)?;
     util::write(
         &config.ds4.standalone.model_manifest,

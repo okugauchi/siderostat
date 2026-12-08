@@ -340,8 +340,12 @@ pub fn build_standalone_command(config: &Ds4Config) -> Result<Ds4Command, Ds4Com
     argv.extend(standalone.extra_args.iter().map(OsString::from));
 
     Ok(Ds4Command {
-        executable: config.binary.clone(),
-        working_directory: config.working_directory.clone(),
+        executable: standalone.binary.as_ref().unwrap_or(&config.binary).clone(),
+        working_directory: standalone
+            .working_directory
+            .as_ref()
+            .unwrap_or(&config.working_directory)
+            .clone(),
         argv,
         profile: Ds4Profile {
             profile_id: standalone.profile_id.clone(),
@@ -378,6 +382,8 @@ mod tests {
             allow_sigkill: false,
             dspark: Ds4DsparkConfig::default(),
             standalone: Ds4StandaloneConfig {
+                binary: None,
+                working_directory: None,
                 profile_id: format!("{variant:?}-{residency:?}"),
                 model: PathBuf::from("/models/DeepSeek V4.gguf"),
                 model_manifest: PathBuf::from("/manifests/standalone.json"),
@@ -426,7 +432,12 @@ mod tests {
 
     #[test]
     fn standalone_variant_and_residency_matrix_generates_one_complete_argv() {
-        for variant in [Quantization::Q2, Quantization::Q2Q4, Quantization::Mxfp4] {
+        for variant in [
+            Quantization::Q2,
+            Quantization::Q2Q4,
+            Quantization::Q4,
+            Quantization::Mxfp4,
+        ] {
             for residency in [Residency::Resident, Residency::SsdStreaming] {
                 let command = build_standalone_command(&config(variant, residency)).unwrap();
                 let values = argv(&command);

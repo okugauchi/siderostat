@@ -24,6 +24,8 @@ fn base_config() -> Ds4Config {
         allow_sigkill: true,
         dspark: Ds4DsparkConfig::default(),
         standalone: Ds4StandaloneConfig {
+            binary: None,
+            working_directory: None,
             profile_id: "standalone".into(),
             model: PathBuf::from("/models/standalone.gguf"),
             model_manifest: PathBuf::from("/manifests/standalone.json"),

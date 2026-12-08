@@ -76,6 +76,41 @@ The selected mode is applied to the cluster through the operation-policy API, no
 setting. While a policy change is in progress, the menu shows the pending job and any busy reason.
 Choosing `ForcedStandalone` before a long-running job keeps the Mac isolated from peer state changes.
 
+## Qwen4 standalone
+
+Version 0.4.2 accepts `ds4.standalone.quantization = "q4"`. The standalone profile is shared by
+Solo Standalone and Paired Standalone. Q4 is not enabled for distributed inference. Existing
+profiles and the example configuration keep their previous defaults.
+
+For Qwen4-35B-A3B-Q4_K-Routed-BF16, select a DS4 build with native Qwen4 support through
+`ds4.standalone.binary` and `ds4.standalone.working_directory`. These optional fields inherit
+`ds4.binary` / `ds4.working_directory` when omitted. Set the standalone model to the real GGUF path,
+choose a distinct profile ID/checkpoint and KV directory, and use `residency = "resident"`.
+Remove SSD expert-cache options. BF16 n-grams remain disk-backed by DS4's default behavior;
+resident here refers to the routed model weights. Set `ds4.dspark.enabled = false`; this setup does
+not enable MTP or DSpark.
+
+For an existing DeepSeek TP deployment, preserve all `ds4.distributed` fields, including the
+verified `role_artifact` and `capability_manifest`, and keep `ds4.binary` / `ds4.working_directory`
+pointing at the existing DeepSeek checkout. TP uses its approved role executable and the original
+working directory (including its Metal kernels); standalone overrides never change the distributed
+executable or working directory.
+
+Prepare a separate candidate config, initially keeping its old existing manifest paths. Generate
+only the new standalone manifest with full SHA-256 verification:
+
+```sh
+cargo xtask standalone-manifest --config /path/to/candidate.toml --output /path/to/new-standalone.json
+```
+
+The command validates the candidate config, hashes the standalone executable/model (and DSpark
+support if configured), and uses the runtime's argv builder. It refuses existing output paths,
+publishes a complete new file, and does not modify the candidate, active config, distributed
+manifest, service, or digest cache. Change the candidate's `ds4.standalone.model_manifest` to the
+new output only after it succeeds. Back up the active config before activation. A failed preparation
+leaves the running service unchanged. Verify standalone generation and TP recovery after activation;
+to roll back, restore the previous config with its original manifest and restart the service.
+
 ## DS4 Manager
 
 The DS4 source, model, and activation manager is deferred to v0.5.0 or later

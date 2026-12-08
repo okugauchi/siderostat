@@ -96,6 +96,20 @@ cargo xtask install --peer-ds4-binary-digest "<coordinator-ds4-sha256>"
 - **secret は cluster-control と peer-proxy が両 node で共有**される。単一 node の自動生成では共有されないため、2-node 運用では `--shared-secret-dir` を使う。
 - **他に必要な手順**: Required CI、config の schema/validation、署名後の verify、LaunchAgent の lint/guard、admin API 検証。
 
+## standalone-manifest
+
+既存サービスや distributed manifest を変更せず、候補 config に対する Standalone manifest
+だけを作成する。候補は検証可能な既存 manifest パスを参照したまま準備する。新しい出力の
+生成が成功してから `ds4.standalone.model_manifest` を出力先に変更する。
+
+```sh
+cargo xtask standalone-manifest --config /path/to/candidate.toml --output /path/to/new-standalone.json
+```
+
+出力先が既存の場合は拒否する。実行ファイル・モデル・必要な support の完全な SHA-256 と
+本体の argv builder を使用し、ファイル変更中の fingerprint は拒否する。詳細は
+[運用ガイド](../docs/operations.ja.md#qwen4-の単独動作)を参照。
+
 ## verify
 
 `launchctl print` と admin API（`/healthz` `/readyz` `/cluster` `/metrics`）の到達性を確認する。siderostat が起動していない場合は unreachable を表示する。

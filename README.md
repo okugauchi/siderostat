@@ -8,8 +8,9 @@ connection becomes ready or unavailable. It builds on the DS4 inference service 
 the inference service, its model, and your credentials local.
 
 > [!NOTE]
-> The currently verified model is DeepSeek V4 Flash. Other models are not supported unless a release
-> explicitly says otherwise.
+> Distributed inference uses verified DeepSeek V4 Flash profiles. Version 0.4.2 also accepts
+> Qwen4-35B-A3B routed Q4 for standalone operation; see the [operating guide](docs/operations.md#qwen4-standalone).
+> Other models are not supported unless a release explicitly says otherwise.
 
 > [!NOTE]
 > siDeroStat supports exactly two Macs connected through Thunderbolt networking. Three or more Macs
