@@ -42,11 +42,11 @@
 
 **Interfaces:** Task 1 の manifest CLI、Q4 config、0.4.2 App。
 
-- [ ] version/build number と署名条件を固定し App/package を構築・検証。
-- [ ] Mac Studio に新 config/manifest と成果物をコピーし、稼働設定と distributed 情報を維持。
-- [ ] インストールはユーザーが実施する。管理サービス停止、App 置換、稼働設定反映は行わない。
-- [ ] コピー先と署名・checksum、設定候補と backup の場所を案内。
-- [ ] インストール後の Qwen4 Solo/Paired と既存 TP 復帰の確認手順を引き継ぐ。
+- [x] version/build number と署名条件を固定し App/package を構築・検証。
+- [x] Mac Studio に新 config/manifest と成果物をコピーし、稼働設定と distributed 情報を維持。
+- [x] インストールはユーザーが実施する。管理サービス停止、App 置換、稼働設定反映は行わない。
+- [x] コピー先と署名・checksum、設定候補と backup の場所を案内。
+- [x] インストール後の Qwen4 Solo/Paired と既存 TP 復帰の確認手順を引き継ぐ。
 
 ### Task 3: Monitor アイコンの追加修正（Task 2 の再構築前に実行）
 
@@ -56,3 +56,14 @@
 - [x] Distributed LP/TP/旧 alias は緑/緑＋接続線、Paired は緑/黄に修正。
 - [x] Solo の緑/赤と offline の赤/赤を回帰確認。
 - [x] 全体 gate と独立レビューを完了し、Task 2 の build 42 作成へ引き継ぐ。
+
+### Task 4: ユーザー導入後の実機受入（追加承認済み・完了）
+
+ユーザーが両ノードへ 0.4.2 build 42 を導入した後、稼働確認と Mac Studio の Qwen4 設定反映を追加で依頼した。Task 2 のコピーまでという範囲を、この依頼に基づいて拡張した。
+
+- [x] 両 App の version/build・署名・成果物 hash と TP 公開 API の応答を確認。
+- [x] 元設定を backup して Qwen4 設定を反映し、Solo／Paired Standalone で実推論を確認。
+- [x] 一時的な自動 promotion 抑制を解除し、両ノードの TP Ready と公開 API 応答を確認。
+- [x] TP の manifest・実行ファイル・CWD を維持し、英日 README・導入ガイドと release notes に結果を反映。
+
+詳細な実機証跡はローカルの `build/acceptance/v042-build42/` に保存。ユーザー固有設定や runtime artifact は commit しない。

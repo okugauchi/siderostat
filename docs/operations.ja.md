@@ -111,7 +111,7 @@ SHA-256 を計算し、実際の起動引数 builder から manifest を作り�
 
 ## DS4 マネージャー
 
-DS4 の source・model・activation を管理する画面は v0.4.0 に含まれません。
+DS4 の source・model・activation を管理する画面は v0.4.2 に含まれません。
 v0.5.0 以降に再検討します。
 
 ## Web Search Bridge

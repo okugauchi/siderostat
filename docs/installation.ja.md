@@ -7,7 +7,7 @@
 - 対応する macOS を搭載した Apple シリコン Mac 2台
 - Thunderbolt ケーブルと、両方の Mac で有効にした Thunderbolt ネットワーク
 - 承認済みの取得元から用意した、対応する推論サービスとモデル
-- 両方の Mac で同じ `Siderostat-0.4.1-no-timestamp.pkg`
+- 両方の Mac で同じ `Siderostat-0.4.2-no-timestamp.pkg`
 
 初回ビルドと準備確認が完了するまで、Mac がスリープしないようにしてください。
 
@@ -16,19 +16,19 @@
 確認済み source リビジョンから package を一度作成します。
 
 ```sh
-cargo xtask app-dev --version 0.4.1 --build-number <単調増加するbuild番号> --verify
+cargo xtask app-dev --version 0.4.2 --build-number <単調増加するbuild番号> --verify
 cargo xtask sign \
   --app-dir build/app-dev \
-  --version 0.4.1 \
+  --version 0.4.2 \
   --build-number <単調増加するbuild番号> \
   --application-identity "Developer ID Application: <name> (<team>)" \
   --installer-identity "Developer ID Installer: <name> (<team>)" \
   --timestamp-mode none \
   --with-dmg \
-  --output-dir dist/release-0.4.1
+  --output-dir dist/release-0.4.2
 ```
 
-`dist/release-0.4.1/Siderostat-0.4.1-no-timestamp.pkg` を変更せず両方の Mac へコピーします。
+`dist/release-0.4.2/Siderostat-0.4.2-no-timestamp.pkg` を変更せず両方の Mac へコピーします。
 各 Mac で package をダブルクリックして macOS Installer を起動し、管理者認証を完了します。
 インストール後は Installer がアプリケーションを起動します。アプリケーション自身が bundle 内の
 runtime helper とメニューバーの Login Item を Service Management へ登録します。
@@ -67,7 +67,7 @@ Installer 完了後もメニューバーのモニターが表示されます。�
 
 1. 相手の Mac が利用できない間は `Solo Standalone`
 2. 2台の認証が完了すると `Paired Standalone`
-3. 分散稼働の準備が整うと `Distributed (layer-parallel)`
+3. 分散稼働の準備が整うと `Distributed (layer-parallel)` または `Distributed (tensor-parallel)`
 
 安全に分散稼働へ移行できない場合は、各 Mac が単独稼働を続けます。これは安全機能による通常の動作であり、
 サービスの別コピーを起動する必要はありません。

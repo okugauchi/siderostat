@@ -16,6 +16,17 @@ the inference service, its model, and your credentials local.
 > siDeroStat supports exactly two Macs connected through Thunderbolt networking. Three or more Macs
 > are not supported.
 
+## Version 0.4.2 (build 42)
+
+- Use Qwen4-35B-A3B-Q4_K-Routed-BF16 for Solo and Paired Standalone, with a dedicated
+  executable, working directory, and verified model manifest. Existing DeepSeek distributed profiles
+  keep their approved executable and Metal kernels. MTP is not enabled by this configuration.
+- Show green/green menu icon circles for Distributed LP or TP and green/yellow for Paired Standalone.
+- Validated on two Macs: build/signature checks, Qwen4 standalone generation in both states,
+  automatic return to DeepSeek TP, and generation through both public API endpoints.
+
+See the [release notes](docs/releases/v0.4.2.md) for configuration, validation, and rollback details.
+
 ## Features
 
 - Operate each Mac locally when the other Mac is unavailable.
@@ -43,6 +54,7 @@ the inference service, its model, and your credentials local.
 | `Solo Standalone` | This Mac is serving by itself. |
 | `Paired Standalone` | The Macs are connected and authenticated, but distributed operation is not ready. |
 | `Distributed (layer-parallel)` | Both Macs are cooperating on an inference. |
+| `Distributed (tensor-parallel)` | Both TP children completed the RDMA handshake and generation warm-up. |
 
 The connection mode (`Automatic` / `ForcedStandalone`) is independent of these operating states:
 `ForcedStandalone` keeps the Mac in standalone operation even while the peer stays visible, and
@@ -59,25 +71,22 @@ They are model details, not operating-state or topology names.
 
 ## Installation
 
-Install the same `Siderostat-0.4.0-no-timestamp.pkg` artifact on both Macs by opening it in the macOS
+Install the same `Siderostat-0.4.2-no-timestamp.pkg` artifact on both Macs by opening it in the macOS
 Installer application and completing the administrator prompt. The package installs the official
 `Siderostat.app` bundle; do not run `cargo xtask install` on these Macs.
 
 If a Mac still has the legacy source installation, run `cargo xtask uninstall` once from that source
 checkout before opening the package. This preserves configuration, secrets, models, runtime state, and cache.
 
-The package is signed with Developer ID, has an Apple secure timestamp, and is notarized for Gatekeeper-ready
-distribution. It is suitable for the two-node rollout described by this release.
+The package is Developer ID signed, without notarization or a secure timestamp.
+It is a manual-install artifact with `distribution_ready=false`.
 
 The package can be built from the reviewed source revision with the developer workflow documented in
-the [development guide](docs/development.md). It is then copied unchanged to the other Mac.
+the [installation guide](docs/installation.md#build-and-install). It is then copied unchanged to the other Mac.
 
 Connect the Thunderbolt cable after both Macs reach a normal standalone state.
 
 For the complete procedure, see the [installation guide](docs/installation.md).
-
-The package is Developer ID signed, without notarization or a secure timestamp.
-It is a manual-install artifact with `distribution_ready=false`.
 
 ## Using siDeroStat
 
@@ -123,7 +132,7 @@ setting. While a policy change is in progress, the menu shows the pending job an
 ### DS4 Manager
 
 The DS4 source, model, and activation manager is deferred to v0.5.0 or later
-and is not included in v0.4.0.
+and is not included in v0.4.2.
 
 ### Web Search Bridge
 
@@ -155,9 +164,10 @@ explicitly. It does **not** serve real inference requests, so it must not be use
   bypass the inference service's normal request queue.
 - Mac-to-Mac tensor parallelism uses the normal startup and recovery path with verified role
   artifacts, RDMA capability, child handshakes, HTTP readiness, and a generation warm-up.
-  The software tests use two-node control HTTP with injected lifecycles. Earlier direct upstream
-  RDMA/TP tests do not establish acceptance of this siDeroStat startup path on physical Macs;
-  that acceptance remains a separate step. See [TP operation](docs/operations.md#tensor-parallel-operation).
+  Build 42 was also validated on two physical Macs with Qwen4 standalone generation and automatic
+  recovery to DeepSeek V4.1 Flash 1017 Q2 TP. This validates the tested configuration; other model
+  or hardware combinations require their own acceptance. See the [release notes](docs/releases/v0.4.2.md)
+  and [TP operation](docs/operations.md#tensor-parallel-operation).
 - RDMA transport and distributed DSpark optimization are not reimplemented; TP follows the upstream
   DS4 main contract.
 - `serve --dry-run` is a development-only clustering check and does not process real inference.

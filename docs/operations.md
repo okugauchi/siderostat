@@ -119,7 +119,7 @@ to roll back, restore the previous config with its original manifest and restart
 ## DS4 Manager
 
 The DS4 source, model, and activation manager is deferred to v0.5.0 or later
-and is not included in v0.4.0.
+and is not included in v0.4.2.
 
 ## Web Search Bridge
 

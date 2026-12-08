@@ -14,6 +14,17 @@ DS4 推論サービス（DwarfStar）を基盤とし、推論サービス・モ�
 > [!NOTE]
 > 対応する構成は、Thunderbolt ネットワークで接続した2台の Mac だけです。3台以上の構成には対応していません。
 
+## バージョン 0.4.2（build 42）
+
+- Solo／Paired Standalone で Qwen4-35B-A3B-Q4_K-Routed-BF16 を使用できます。専用の実行ファイル、
+  作業ディレクトリ、検証済みモデル manifest を設定し、既存の DeepSeek 分散推論の実行ファイルと
+  Metal カーネルを保持します。この設定では MTP は有効にしません。
+- メニューアイコンは Distributed の LP／TP ともに上下が緑、Paired Standalone は上が緑・下が黄になります。
+- 2台の実機で build・署名、両単独状態での Qwen4 推論、DeepSeek TP への自動復帰、
+  両ノードの公開 API からの推論を確認しました。
+
+設定・検証・ロールバックの詳細は[リリースノート（英語）](docs/releases/v0.4.2.md)を参照してください。
+
 ## 主な機能
 
 - 相手の Mac が利用できない場合は、各 Mac を単独で稼働させる
@@ -37,6 +48,7 @@ DS4 推論サービス（DwarfStar）を基盤とし、推論サービス・モ�
 | `Solo Standalone` | この Mac だけで推論を提供しています。 |
 | `Paired Standalone` | 2台の接続と認証は完了していますが、分散稼働の準備中です。 |
 | `Distributed (layer-parallel)` | 2台が協力して1つの推論を処理しています。 |
+| `Distributed (tensor-parallel)` | 両 TP child の RDMA 接続と生成 warm-up が完了しています。 |
 
 接続モード（`Automatic` / `ForcedStandalone`）はこれらの動作状態とは独立です。
 `ForcedStandalone` は相手が見えていても単独稼働を維持し、`Automatic` は接続状態に従います。
@@ -52,23 +64,20 @@ DS4 推論サービス（DwarfStar）を基盤とし、推論サービス・モ�
 
 ## インストール
 
-両方の Mac に同じ `Siderostat-0.4.0-no-timestamp.pkg` を macOS の Installer で開いて導入し、管理者認証を完了します。
+両方の Mac に同じ `Siderostat-0.4.2-no-timestamp.pkg` を macOS の Installer で開いて導入し、管理者認証を完了します。
 この package は正式な `Siderostat.app` bundle を導入します。対象 Mac では `cargo xtask install` を実行しないでください。
 
 旧来の source 導入が残っている場合は、package を開く前にその source checkout から `cargo xtask uninstall` を一度実行します。
 設定、secret、モデル、実行状態、cache は保持されます。
 
-この package は Developer ID 署名済みで、Apple の secure timestamp と公証を付けた Gatekeeper 対応の配布物です。
-今回の2ノード導入用 artifact として使用します。
+公開パッケージは Developer ID 署名付きですが、公証・secure timestamp はありません。
+`distribution_ready=false` の手動導入用成果物です。
 
-package は確認済み source リビジョンから、[開発者向け手順](docs/development.md)に従って作成し、同じ file をもう一方の Mac へコピーします。
+package は確認済み source リビジョンから、[導入ガイドのビルド手順](docs/installation.ja.md#ビルドとインストール)に従って作成し、同じ file をもう一方の Mac へコピーします。
 
 両方の Mac が通常の単独稼働状態になってから Thunderbolt ケーブルを接続してください。
 
 詳細な手順は[導入ガイド](docs/installation.ja.md)を参照してください。
-
-公開パッケージは Developer ID 署名付きですが、公証・secure timestamp はありません。
-`distribution_ready=false` の手動導入用成果物です。
 
 ## siDeroStat の利用
 
@@ -109,7 +118,7 @@ runtimeの停止中は、要求・操作の完了待ち、子プロセスの回�
 
 ### DS4 マネージャー
 
-DS4 の source・model・activation を管理する画面は v0.4.0 に含まれません。
+DS4 の source・model・activation を管理する画面は v0.4.2 に含まれません。
 v0.5.0 以降に再検討します。
 
 ### Web Search Bridge
@@ -126,9 +135,9 @@ Responses API 用の任意の Web Search Bridge（SearXNG 基盤）を提供し�
 - 動作状態の切り替え中や推論サービスの起動中は、短い中断が発生することがあります。
 - 自動的な縮退復旧は既定で無効です。有効にした場合も、復旧回数に上限があり、推論サービスの通常の要求待ち行列を迂回しません。
 - Mac 間 tensor parallelism は通常の起動・復帰経路を使い、role artifact、RDMA capability、
-  child の接続、HTTP 準備、生成 warm-up を確認します。ソフトウェア試験は2-node制御HTTPと
-  注入した lifecycle で行っています。過去の上流直接起動による RDMA/TP 試験は、この
-  siDeroStat 起動経路の実機受入を証明しません。実機受入は別途必要です。
+  child の接続、HTTP 準備、生成 warm-up を確認します。build 42 は2台の実機でも Qwen4 の単独推論と
+  DeepSeek V4.1 Flash 1017 Q2 TP への自動復帰を確認しました。これは検証した構成の結果であり、
+  他のモデルやハードウェア構成では別途受入確認が必要です。[リリースノート（英語）](docs/releases/v0.4.2.md)と
   [TP の運用](docs/operations.ja.md#tensor-parallel-の運用)を参照してください。
 - RDMA transport と distributed DSpark の最適化は再実装しません。TP は upstream の
   DS4 main 契約に従います。
