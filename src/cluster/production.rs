@@ -858,7 +858,6 @@ impl ProductionClusterRuntime {
     }
 
     #[cfg(feature = "test-support")]
-    #[allow(clippy::too_many_arguments)]
     /// Build a production-equivalent runtime for tests with injected fake child lifecycles.
     /// The control HTTP layer and state machine are identical to production; only the child
     /// process supervisors are replaced so tests can record start/stop and inject faults.
